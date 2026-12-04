@@ -20,6 +20,7 @@ The column is indexed, and its migration supports upgrade and downgrade operatio
 | GET | `/notes/trash` | Lists trashed notes, newest deletion first |
 | POST | `/notes/{note_id}/restore` | Restores a trashed note |
 | DELETE | `/notes/{note_id}/permanent` | Permanently deletes a trashed note |
+| DELETE | /notes/trash | Permanently deletes all trashed notes belonging to the current user |
 
 Soft deletion records the current UTC timestamp. Restoring a note sets `deleted_at` to `NULL`.
 
@@ -45,4 +46,4 @@ All note operations enforce user ownership, including trash, restore, and perman
 
 The pytest suite uses a separate temporary SQLite database with foreign-key enforcement enabled.
 
-Tests cover soft deletion, trash listing, restoration, permanent deletion, invalid operations, ownership checks, and attempts to delete or update notes that are already in the trash.
+Tests cover soft deletion, trash listing, restoration, permanent deletion, invalid operations, ownership checks, and attempts to delete or update notes that are already in the trash, as well as bulk deletion of trash while preserving active notes and other users' trash.

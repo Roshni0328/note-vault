@@ -114,3 +114,11 @@ def permanently_delete_note(db: Session, user: User, note_id: int) -> None:
 
     db.delete(note)
     db.commit()
+
+def permanently_delete_trash(db: Session, user: User) -> None:
+    notes = list_trash(db, user)
+
+    for note in notes:
+        db.delete(note)
+
+    db.commit()

@@ -17,6 +17,9 @@ def list_notes(db: SessionDep, user: CurrentUser):
 def list_trash(db: SessionDep, user: CurrentUser):
     return note_service.list_trash(db, user)
 
+@router.delete("/trash", status_code=status.HTTP_204_NO_CONTENT)
+def permanently_delete_trash(db: SessionDep, user: CurrentUser) -> None:
+    note_service.permanently_delete_trash(db, user)
 
 @router.post("", response_model=NoteRead, status_code=status.HTTP_201_CREATED)
 def create_note(payload: NoteCreate, db: SessionDep, user: CurrentUser):

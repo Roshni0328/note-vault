@@ -195,3 +195,55 @@ def test_user_cannot_access_another_users_trashed_note(client):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["id"] == note["id"]
+def test_bulk_delete_trash(client):
+    user_a_headers = register_user(client, "user12@example.com")
+    user_b_headers = register_user(client, "user13@example.com")
+
+    # User A creates two notes and User B creates one note.
+    trashed_note_1 = create_note(client, user_a_headers, "Trashed Note 1")
+    trashed_note_2 = create_note(client, user_a_headers, "Trashed Note 2")
+    active_note = create_note(client, user_a_headers, "Active Note")
+    user_b_note = create_note(client, user_b_headers, "User B Note")
+
+    # Move two of User A's notes and User B's note to trash.
+    client.delete(
+        f"/notes/{trashed_note_1['id']}",
+        headers=user_a_headers,
+    )
+    client.delete(
+        f"/notes/{trashed_note_2['id']}",
+        headers=user_a_headers,
+    )
+    client.delete(
+        f"/notes/{user_b_note['id']}",
+        headers=user_b_headers,
+    )
+
+    # User A permanently deletes all notes in their trash.
+    response = client.delete("/notes/trash", headers=user_a_headers)
+    assert response.status_code == 204
+
+    # User A's trash should now be empty.
+    response = client.get("/notes/trash", headers=user_a_headers)
+    assert response.status_code == 200
+    assert response.json() == []
+
+    # User A's active note must remain untouched.
+    response = client.get("/notes", headers=user_a_headers)
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == active_note["id"]
+
+    # User B's trashed note must remain untouched.
+    response = client.get("/notes/trash", headers=user_b_headers)
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["id"] == user_b_note["id"]
+
+    # The two permanently deleted notes must no longer be accessible.
+    for note in [trashed_note_1, trashed_note_2]:
+        response = client.get(
+            f"/notes/{note['id']}",
+            headers=user_a_headers,
+        )
+        assert response.status_code == 404
