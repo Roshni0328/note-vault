@@ -4,7 +4,7 @@ from sqlalchemy import ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.associations import note_tags
+from app.models.note_tags import note_tags
 
 if TYPE_CHECKING:
     from app.models.note import Note
