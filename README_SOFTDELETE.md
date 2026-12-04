@@ -1,49 +1,28 @@
-# Soft Delete Implementation
+# Soft Delete for Notes
 
-## Overview
+## Design
 
-Notes are soft-deleted instead of immediately removed from the database. The nullable `deleted_at` column determines their status:
+Notes are soft-deleted using a nullable `deleted_at` column. A `NULL` value means the note is active; a UTC timestamp means it is in the trash. The column is indexed and added through an Alembic migration with upgrade and downgrade operations.
 
-- `NULL`: Active note.
-- Timestamp: Trashed note.
+The service layer handles deletion, restoration, permanent deletion, ownership checks and filtering. Active-note queries exclude deleted notes. The trash endpoint returns only the authenticated user's deleted notes, ordered by `deleted_at` descending. Restoring a note sets `deleted_at` to `NULL`.
 
-The column is indexed, and its migration supports upgrade and downgrade operations.
+## API Endpoints
 
-## API Behaviour
-
-| Method | Endpoint | Behaviour |
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/notes` | Lists active notes |
-| GET | `/notes/{note_id}` | Retrieves an active note |
-| PATCH | `/notes/{note_id}` | Updates an active note |
-| DELETE | `/notes/{note_id}` | Soft-deletes a note |
-| GET | `/notes/trash` | Lists trashed notes, newest deletion first |
-| POST | `/notes/{note_id}/restore` | Restores a trashed note |
-| DELETE | `/notes/{note_id}/permanent` | Permanently deletes a trashed note |
-| DELETE | /notes/trash | Permanently deletes all trashed notes belonging to the current user |
+| DELETE | `/notes/{note_id}` | Move a note to trash |
+| GET | `/notes` | List active notes |
+| GET | `/notes/trash` | List trashed notes |
+| DELETE | `/notes/trash` | Permanently delete the user's trash |
+| POST | `/notes/{note_id}/restore` | Restore a trashed note |
+| DELETE | `/notes/{note_id}/permanent` | Permanently delete a trashed note |
 
-Soft deletion records the current UTC timestamp. Restoring a note sets `deleted_at` to `NULL`.
+Existing GET and PATCH endpoints only operate on active notes. All operations enforce user ownership. Invalid operations return the required 404 or 409 status codes.
 
-## Relationship Leak Points
+## Relationship Considerations
 
-The `Note` model has ORM relationships through `User.notes` and `Tag.notes`.
-
-These relationships can return soft-deleted notes because soft deletion does not remove database rows, and the relationships do not automatically filter on `deleted_at`.
-
-In this implementation, the note service uses explicit SQLAlchemy queries with `deleted_at IS NULL` for active-note listing and uses an ownership-aware lookup helper for individual active-note retrieval and updates. The trash endpoint uses a separate query for deleted notes.
-
-The API endpoints therefore do not rely on unfiltered `User.notes` or `Tag.notes` collections to retrieve notes. Any future code accessing these relationships directly must apply the appropriate deletion filter.
-
-## Error Handling and Ownership
-
-- 404: Note is missing, belongs to another user, or is deleted when an active note is requested.
-- 409: Attempt to restore an active note or permanently delete an active note.
-- 204: Successful soft deletion or permanent deletion.
-
-All note operations enforce user ownership, including trash, restore, and permanent deletion.
+`User.notes` and `Tag.notes` are ORM relationships that do not automatically filter out soft-deleted notes. Directly accessing these collections can therefore expose trashed notes. The note API uses explicit, ownership-scoped service queries with active-note filters instead of relying on these unfiltered relationship collections.
 
 ## Testing
 
-The pytest suite uses a separate temporary SQLite database with foreign-key enforcement enabled.
-
-Tests cover soft deletion, trash listing, restoration, permanent deletion, invalid operations, ownership checks, and attempts to delete or update notes that are already in the trash, as well as bulk deletion of trash while preserving active notes and other users' trash.
+Tests use a separate in-memory SQLite database with foreign-key enforcement enabled. The test suite covers soft deletion, trash ordering, restoration, individual and bulk permanent deletion, database removal, ownership and invalid operations.

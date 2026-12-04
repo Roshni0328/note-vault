@@ -1,7 +1,11 @@
+from collections.abc import Generator
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models
@@ -10,29 +14,48 @@ from app.main import app
 
 
 @pytest.fixture
-def client():
-    test_engine = create_engine(
+def test_engine() -> Generator[Engine, None, None]:
+    engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
 
-    @event.listens_for(test_engine, "connect")
-    def enable_foreign_keys(dbapi_connection, connection_record):
+    @event.listens_for(engine, "connect")
+    def enable_foreign_keys(
+        dbapi_connection: Any,
+        connection_record: Any,
+    ) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 
-    TestingSessionLocal = sessionmaker(
+    Base.metadata.create_all(bind=engine)
+
+    yield engine
+
+    Base.metadata.drop_all(bind=engine)
+    engine.dispose()
+
+
+@pytest.fixture
+def test_session_factory(
+    test_engine: Engine,
+) -> sessionmaker[Session]:
+    return sessionmaker(
         bind=test_engine,
         autoflush=False,
         autocommit=False,
     )
 
-    Base.metadata.create_all(bind=test_engine)
 
-    def override_get_db():
-        db = TestingSessionLocal()
+@pytest.fixture
+def client(
+    test_session_factory: sessionmaker[Session],
+) -> Generator[TestClient, None, None]:
+
+    def override_get_db() -> Generator[Session, None, None]:
+        db = test_session_factory()
         try:
             yield db
         finally:
@@ -44,5 +67,3 @@ def client():
         yield test_client
 
     app.dependency_overrides.clear()
-    Base.metadata.drop_all(bind=test_engine)
-    test_engine.dispose()
