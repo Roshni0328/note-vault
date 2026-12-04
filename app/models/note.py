@@ -5,7 +5,7 @@ from sqlalchemy import ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-from app.models.associations import note_tags
+from app.models.note_tags import note_tags
 
 if TYPE_CHECKING:
     from app.models.tag import Tag
@@ -25,6 +25,9 @@ class Note(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        nullable=True, index=True
     )
 
     user: Mapped["User"] = relationship(back_populates="notes")
